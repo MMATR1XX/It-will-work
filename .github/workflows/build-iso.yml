@@ -1,0 +1,59 @@
+name: Build Custom CachyOS ISO
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip OS Source
+        run: |
+          mkdir -p os_source
+          ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: No .zip file found in repository!"
+            exit 1
+          fi
+          echo "Found zip: $ZIP_FILE"
+          unzip -q "$ZIP_FILE" -d os_source
+          ls -la os_source
+
+      - name: Build ISO in Arch Container
+        run: |
+          docker run --privileged --rm \
+            -v "$PWD/os_source:/os_source" \
+            -v "$PWD:/out" \
+            archlinux:latest bash -c '
+              set -e
+              pacman-key --init
+              pacman-key --populate archlinux
+              pacman -Sy --noconfirm archiso
+
+              if grep -rq "cachyos" /os_source/; then
+                pacman-key --recv-keys F3B607488DB35A47 --keyserver https://ubuntu.com
+                pacman-key --lsign-key F3B607488DB35A47
+              fi
+
+              PROFILE_PATH=$(find /os_source -name "profiledef.sh" | head -n 1)
+              if [ -z "$PROFILE_PATH" ]; then
+                echo "ERROR: profiledef.sh not found in your zip! Here are the files inside:"
+                find /os_source -maxdepth 3
+                exit 1
+              fi
+
+              BUILD_DIR=$(dirname "$PROFILE_PATH")
+              echo "Building ISO from: $BUILD_DIR"
+              mkdir -p /tmp/work /tmp/iso_out
+              mkarchiso -v -w /tmp/work -o /tmp/iso_out "$BUILD_DIR"
+              mv /tmp/iso_out/*.iso /out/custom-cachyos.iso
+            '
+
+      - name: Upload ISO Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: custom-cachyos-iso
+          path: custom-cachyos.iso
+          
