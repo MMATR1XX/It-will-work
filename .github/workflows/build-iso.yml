@@ -1,4 +1,4 @@
-name: Build Custom CachyOS ISO
+name: Build Axiom OS ISO
 on:
   workflow_dispatch:
 
@@ -13,47 +13,35 @@ jobs:
         run: |
           mkdir -p os_source
           ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
-          if [ -z "$ZIP_FILE" ]; then
-            echo "ERROR: No .zip file found in repository!"
-            exit 1
-          fi
-          echo "Found zip: $ZIP_FILE"
           unzip -q "$ZIP_FILE" -d os_source
-          ls -la os_source
+          # Handle if the zip extracted into a subfolder
+          if [ ! -f os_source/scripts/build-iso.sh ]; then
+            SUBDIR=$(dirname $(find os_source -name "build-iso.sh" | head -n 1))
+            mv "$SUBDIR"/../* os_source/ 2>/dev/null || true
+          fi
 
       - name: Build ISO in Arch Container
         run: |
           docker run --privileged --rm \
-            -v "$PWD/os_source:/os_source" \
-            -v "$PWD:/out" \
+            -v "$PWD/os_source:/workspace" \
+            -w /workspace \
             archlinux:latest bash -c '
               set -e
               pacman-key --init
               pacman-key --populate archlinux
-              pacman -Sy --noconfirm archiso
+              pacman -Sy --noconfirm archiso python git base-devel
 
-              if grep -rq "cachyos" /os_source/; then
+              if grep -rq "cachyos" /workspace/; then
                 pacman-key --recv-keys F3B607488DB35A47 --keyserver https://ubuntu.com
                 pacman-key --lsign-key F3B607488DB35A47
               fi
 
-              PROFILE_PATH=$(find /os_source -name "profiledef.sh" | head -n 1)
-              if [ -z "$PROFILE_PATH" ]; then
-                echo "ERROR: profiledef.sh not found in your zip! Here are the files inside:"
-                find /os_source -maxdepth 3
-                exit 1
-              fi
-
-              BUILD_DIR=$(dirname "$PROFILE_PATH")
-              echo "Building ISO from: $BUILD_DIR"
-              mkdir -p /tmp/work /tmp/iso_out
-              mkarchiso -v -w /tmp/work -o /tmp/iso_out "$BUILD_DIR"
-              mv /tmp/iso_out/*.iso /out/custom-cachyos.iso
+              chmod +x scripts/*.sh iso/build/*.sh
+              ./scripts/build-iso.sh
             '
 
       - name: Upload ISO Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: custom-cachyos-iso
-          path: custom-cachyos.iso
-          
+          name: axiom-os-iso
+          path: os_source/**/*.iso
