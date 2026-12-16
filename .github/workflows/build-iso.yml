@@ -19,7 +19,7 @@ jobs:
             mv "$SUBDIR"/../* os_source/ 2>/dev/null || true
           fi
 
-      - name: Build CachyOS-Based ISO
+      - name: Build CachyOS-Based Axiom ISO
         run: |
           docker run --privileged --rm \
             -v "$PWD/os_source:/workspace" \
@@ -30,13 +30,15 @@ jobs:
               pacman-key --populate archlinux
               pacman -Sy --noconfirm archiso python git base-devel curl
 
-              # Install CachyOS official keyring directly from CachyOS mirror
+              # Install CachyOS official keyring and mirrorlists
               if grep -rq "cachyos" /workspace/; then
-                curl -sL "https://cachyos.org" -o /tmp/cachyos-keyring.pkg.tar.zst || true
-                if [ -s /tmp/cachyos-keyring.pkg.tar.zst ]; then
-                  pacman -U --noconfirm /tmp/cachyos-keyring.pkg.tar.zst
-                  pacman-key --populate cachyos
-                fi
+                curl -sL "https://cachyos.org" -o /tmp/cachyos-repo.tar.xz
+                tar -xf /tmp/cachyos-repo.tar.xz -C /tmp
+                cd /tmp/cachyos-repo
+                pacman-key --recv-keys F3B607488DB35A47 --keyserver https://ubuntu.com || true
+                pacman-key --lsign-key F3B607488DB35A47 || true
+                pacman -U --noconfirm cachyos-keyring*.pkg.tar.zst cachyos-mirrorlist*.pkg.tar.zst cachyos-v3-mirrorlist*.pkg.tar.zst || true
+                cd /workspace
               fi
 
               chmod +x scripts/*.sh iso/build/*.sh
