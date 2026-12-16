@@ -32,12 +32,13 @@ jobs:
 
               # Install CachyOS official keyring and mirrorlists
               if grep -rq "cachyos" /workspace/; then
-                curl -sL "https://cachyos.org" -o /tmp/cachyos-repo.tar.xz
+                curl -fL "https://cachyos.org" -o /tmp/cachyos-repo.tar.xz
                 tar -xf /tmp/cachyos-repo.tar.xz -C /tmp
                 cd /tmp/cachyos-repo
-                pacman-key --recv-keys F3B607488DB35A47 --keyserver https://ubuntu.com || true
-                pacman-key --lsign-key F3B607488DB35A47 || true
-                pacman -U --noconfirm cachyos-keyring*.pkg.tar.zst cachyos-mirrorlist*.pkg.tar.zst cachyos-v3-mirrorlist*.pkg.tar.zst || true
+                pacman-key --recv-keys F3B607488DB35A47 --keyserver https://ubuntu.com || \
+                pacman-key --recv-keys F3B607488DB35A47 --keyserver keys.openpgp.org
+                pacman-key --lsign-key F3B607488DB35A47
+                pacman -U --noconfirm cachyos-keyring*.pkg.tar.zst cachyos-mirrorlist*.pkg.tar.zst cachyos-v3-mirrorlist*.pkg.tar.zst
                 cd /workspace
               fi
 
