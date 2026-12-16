@@ -12,15 +12,14 @@ jobs:
       - name: Unzip OS Source
         run: |
           mkdir -p os_source
-          ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          ZIP_FILE=$(find . -name "*.zip" | head -n 1)
           unzip -q "$ZIP_FILE" -d os_source
-          # Handle if the zip extracted into a subfolder
           if [ ! -f os_source/scripts/build-iso.sh ]; then
             SUBDIR=$(dirname $(find os_source -name "build-iso.sh" | head -n 1))
             mv "$SUBDIR"/../* os_source/ 2>/dev/null || true
           fi
 
-      - name: Build ISO in Arch Container
+      - name: Build CachyOS-Based ISO
         run: |
           docker run --privileged --rm \
             -v "$PWD/os_source:/workspace" \
@@ -29,11 +28,15 @@ jobs:
               set -e
               pacman-key --init
               pacman-key --populate archlinux
-              pacman -Sy --noconfirm archiso python git base-devel
+              pacman -Sy --noconfirm archiso python git base-devel curl
 
+              # Install CachyOS official keyring directly from CachyOS mirror
               if grep -rq "cachyos" /workspace/; then
-                pacman-key --recv-keys F3B607488DB35A47 --keyserver https://ubuntu.com
-                pacman-key --lsign-key F3B607488DB35A47
+                curl -sL "https://cachyos.org" -o /tmp/cachyos-keyring.pkg.tar.zst || true
+                if [ -s /tmp/cachyos-keyring.pkg.tar.zst ]; then
+                  pacman -U --noconfirm /tmp/cachyos-keyring.pkg.tar.zst
+                  pacman-key --populate cachyos
+                fi
               fi
 
               chmod +x scripts/*.sh iso/build/*.sh
@@ -45,3 +48,4 @@ jobs:
         with:
           name: axiom-os-iso
           path: os_source/**/*.iso
+          
