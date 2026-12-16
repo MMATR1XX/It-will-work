@@ -1,0 +1,44 @@
+name: Extract Zip to Main
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract Zip to Root
+        run: |
+          ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "No .zip file found in the main folder."
+            exit 1
+          fi
+
+          mkdir -p temp_extract
+          unzip -oq "$ZIP_FILE" -d temp_extract
+
+          # If the zip extracted into a single inner folder, pull files up to the root
+          ITEM_COUNT=$(ls -1A temp_extract | wc -l)
+          FIRST_ITEM=$(ls -1A temp_extract | head -n 1)
+          if [ "$ITEM_COUNT" -eq 1 ] && [ -d "temp_extract/$FIRST_ITEM" ]; then
+            cp -rf "temp_extract/$FIRST_ITEM"/. .
+          else
+            cp -rf temp_extract/. .
+          fi
+
+          rm -rf temp_extract "$ZIP_FILE"
+
+      - name: Commit Extracted Files to Main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@https://github.com"
+          git add -A
+          git commit -m "Extract OS source files to main"
+          git push
+          
